@@ -1,0 +1,37 @@
+# ── Secrets ──────────────────────────────────────────────────────────────────
+.env
+
+# ── Personal data / generated outputs ────────────────────────────────────────
+# These files contain your real browsing history and extracted entities.
+# Never commit them to a public repository.
+sutra_history.db
+*.db
+graph.json
+entities.json
+
+# Embedding cache — may contain entity names derived from your browsing history.
+embed_cache.json
+
+# Merge log — may contain entity names derived from your browsing history.
+merge_log.txt
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── OS artifacts ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editor artifacts ──────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp

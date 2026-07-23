@@ -1,0 +1,16 @@
+# Runtime dependencies for Sutra.
+# Install with:  pip install -r requirements.txt
+#
+# Python standard library modules used (sqlite3, json, shutil, etc.)
+# are not listed here — they ship with Python 3.9+.
+
+# Load .env files into the environment
+python-dotenv>=1.0.0
+
+# OpenAI API client — optional fallback backend in read_history.py
+# (only needed if you set OPENAI_API_KEY instead of GEMINI_API_KEY)
+openai>=1.0.0
+
+# Local web server for serve.py (graph UI + /ask endpoint)
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0

@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sutra - Browser History Relationship Graph</title>
+  <!-- Load vis-network via CDN -->
+  <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <!-- Load Google Fonts (Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #network {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+
+    /* Glassmorphism overlays */
+    .overlay {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 16px;
+      z-index: 10;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    #header {
+      top: 20px;
+      left: 20px;
+      max-width: 400px;
+    }
+
+    #header h1 {
+      margin: 0 0 4px 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #38bdf8;
+    }
+
+    #header p {
+      margin: 0;
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+
+    #legend {
+      top: 20px;
+      right: 20px;
+      font-size: 12px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .legend-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .legend-color {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    #info-panel {
+      bottom: 20px;
+      left: 20px;
+      width: 380px;
+      display: none;
+    }
+
+    #info-panel h3 {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    #info-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      word-wrap: break-word;
+    }
+
+    #info-detail {
+      font-size: 12px;
+      color: #94a3b8;
+      word-wrap: break-word;
+      margin-bottom: 8px;
+    }
+
+    #info-link {
+      display: inline-block;
+      font-size: 12px;
+      color: #0ea5e9;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    #info-link:hover {
+      text-decoration: underline;
+    }
+
+    /* Error Overlay if CORS blocks local json fetch */
+    #error-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(15, 23, 42, 0.95);
+      z-index: 100;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      box-sizing: border-box;
+      display: none;
+    }
+
+    .error-box {
+      max-width: 500px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 32px;
+      border-radius: 16px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .error-box h2 {
+      margin-top: 0;
+      color: #ef4444;
+      font-size: 22px;
+    }
+
+    .error-box code {
+      background: #0f172a;
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: #fb7185;
+      font-family: monospace;
+    }
+
+    .error-box pre {
+      background: #0f172a;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      color: #f1f5f9;
+      font-size: 13px;
+    }
+
+    .search-container {
+      margin-top: 12px;
+      display: flex;
+    }
+
+    .search-input {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: #38bdf8;
+    }
+
+    .stats-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+      font-size: 11px;
+      color: #38bdf8;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      padding-top: 8px;
+    }
+
+    .stat-badge {
+      display: flex;
+      gap: 4px;
+    }
+
+    .stat-val {
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    #entity-panel {
+      top: 150px;
+      right: 20px;
+      width: 260px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      /* leave ~220px clearance at the bottom for the QA panel */
+      max-height: calc(100vh - 425px);
+    }
+
+    #entity-panel h3 {
+      margin: 0 0 12px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+
+    #entity-list {
+      list-style: none;
+      padding: 0 6px 0 0;
+      margin: 0;
+      overflow-y: auto;
+      flex: 1;
+      font-size: 12px;
+      line-height: 1.5;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
+
+    #entity-list::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    #entity-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    #entity-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+    }
+
+    .entity-item {
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .entity-name {
+      font-weight: 500;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
+    }
+
+    .entity-badge {
+      font-size: 9px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-person {
+      background: rgba(236, 72, 153, 0.15);
+      color: #f472b6;
+      border: 1px solid rgba(236, 72, 153, 0.3);
+    }
+
+    .badge-project {
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .badge-location {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-organization {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .badge-topic {
+      background: rgba(139, 92, 246, 0.15);
+      color: #a78bfa;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+    }
+
+    .badge-other {
+      background: rgba(107, 114, 128, 0.15);
+      color: #9ca3af;
+      border: 1px solid rgba(107, 114, 128, 0.3);
+    }
+
+    #insights-panel {
+      bottom: 20px;
+      left: 20px;
+      width: 360px;
+      max-height: 52vh;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #insights-panel h3 {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+
+    .insights-body {
+      overflow-y: auto;
+      flex: 1;
+      font-size: 11px;
+      line-height: 1.6;
+      padding-right: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
+
+    .insights-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .insights-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .insights-body::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+    }
+
+    .ins-section-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin: 10px 0 4px;
+    }
+
+    .ins-section-title:first-child {
+      margin-top: 0;
+    }
+
+    .ins-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      gap: 6px;
+    }
+
+    .ins-name {
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 190px;
+    }
+
+    .ins-meta {
+      color: #64748b;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 10px;
+    }
+
+    .ins-spike {
+      color: #f59e0b;
+      font-weight: 600;
+    }
+
+    .ins-session-time {
+      color: #38bdf8;
+      font-size: 10px;
+      font-weight: 600;
+      margin-top: 6px;
+      margin-bottom: 2px;
+    }
+
+    .ins-session-tags {
+      color: #94a3b8;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+
+    #qa-panel {
+      bottom: 20px;
+      right: 20px;
+      width: 260px;
+    }
+
+    #qa-panel h3 {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+
+    .qa-suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .qa-chip {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.08);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+      line-height: 1.4;
+    }
+
+    .qa-chip:hover {
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .qa-input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    #qa-input {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    #qa-input:focus {
+      border-color: #38bdf8;
+    }
+
+    #qa-submit {
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    #qa-submit:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.28);
+    }
+
+    #qa-submit:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    #qa-answer {
+      margin-top: 10px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: none;
+    }
+
+    #qa-answer.qa-error {
+      color: #f87171;
+    }
+
+    #qa-answer.qa-loading {
+      color: #64748b;
+      font-style: italic;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="network"></div>
+
+  <div id="header" class="overlay">
+    <h1>Browser History Map</h1>
+    <p>Visualizing relationships between your active topics, domains, and pages. Drag nodes to explore.
+      Click/Double-click any page node to open its link.</p>
+
+    <div class="search-container">
+      <input type="text" id="search-input" class="search-input" placeholder="Search nodes or URLs..."
+        autocomplete="off">
+    </div>
+
+    <div class="stats-line">
+      <div class="stat-badge">Nodes: <span id="stat-nodes" class="stat-val">0</span></div>
+      <div class="stat-badge">Edges: <span id="stat-edges" class="stat-val">0</span></div>
+      <div class="stat-badge">Topics: <span id="stat-topics" class="stat-val">0</span></div>
+      <div class="stat-badge">Domains: <span id="stat-domains" class="stat-val">0</span></div>
+      <div class="stat-badge">Pages: <span id="stat-pages" class="stat-val">0</span></div>
+    </div>
+  </div>
+
+  <div id="legend" class="overlay">
+    <div class="legend-item">
+      <div class="legend-color" style="background-color: #4f46e5; border: 2px solid #6366f1;"></div>
+      <span>Topic Node (extracted keywords)</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background-color: #0d9488; border: 2px solid #14b8a6;"></div>
+      <span>Domain Node (base hostnames)</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background-color: #d97706; border: 2px solid #f59e0b;"></div>
+      <span>Page Node (click to open)</span>
+    </div>
+  </div>
+
+  <div id="entity-panel" class="overlay" style="display: none;">
+    <h3>Top Extracted Entities</h3>
+    <ul id="entity-list"></ul>
+  </div>
+
+  <div id="qa-panel" class="overlay">
+    <h3>Ask your history</h3>
+    <div class="qa-suggestions">
+      <button class="qa-chip" type="button">What was I researching this week?</button>
+      <button class="qa-chip" type="button">Summarize my recent sessions</button>
+      <button class="qa-chip" type="button">What topics am I spending the most time on?</button>
+      <button class="qa-chip" type="button">What new things did I look at recently?</button>
+    </div>
+    <div class="qa-input-row">
+      <input id="qa-input" type="text" placeholder="Ask a question…" autocomplete="off">
+      <button id="qa-submit" type="button">Ask</button>
+    </div>
+    <div id="qa-answer"></div>
+  </div>
+
+  <div id="insights-panel" class="overlay">
+    <h3>Insights</h3>
+    <div class="insights-body" id="insights-body"></div>
+  </div>
+
+  <div id="info-panel" class="overlay">
+    <h3 id="info-type">Node Information</h3>
+    <div id="info-title">Select a node</div>
+    <div id="info-detail">Hover or click a node to see connection details.</div>
+    <a href="#" id="info-link" target="_blank" style="display: none;">Open Page URL &nearr;</a>
+  </div>
+
+  <div id="error-overlay">
+    <div class="error-box">
+      <h2>CORS Restriction Detected</h2>
+      <p>Modern browsers block loading local JSON files (<code>graph.json</code>) directly via the <code>file://</code>
+        protocol for security.</p>
+      <p>Please launch a lightweight local server to render this graph:</p>
+      <pre>python -m http.server 8000</pre>
+      <p>Then open your browser and navigate to:</p>
+      <pre>http://localhost:8000/graph.html</pre>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    // Define clean theme styles for vis-network nodes and edges
+    const colors = {
+      topic: { background: '#4f46e5', border: '#6366f1', highlight: { background: '#6366f1', border: '#818cf8' } },
+      domain: { background: '#0d9488', border: '#14b8a6', highlight: { background: '#14b8a6', border: '#2dd4bf' } },
+      page: { background: '#d97706', border: '#f59e0b', highlight: { background: '#f59e0b', border: '#fbbf24' } }
+    };
+
+    // Load graph JSON data
+    fetch('graph.json')
+      .then(response => response.json())
+      .then(data => {
+        // Calculate statistics
+        const totalNodes = data.nodes.length;
+        const totalEdges = data.edges.length;
+        const topicCount = data.nodes.filter(n => n.type === 'topic').length;
+        const domainCount = data.nodes.filter(n => n.type === 'domain').length;
+        const pageCount = data.nodes.filter(n => n.type === 'page').length;
+
+        // Render stats directly in DOM
+        document.getElementById('stat-nodes').textContent = totalNodes;
+        document.getElementById('stat-edges').textContent = totalEdges;
+        document.getElementById('stat-topics').textContent = topicCount;
+        document.getElementById('stat-domains').textContent = domainCount;
+        document.getElementById('stat-pages').textContent = pageCount;
+
+        // Populate and display the Entity Panel if entities are present
+        const entityPanel = document.getElementById('entity-panel');
+        const entityList = document.getElementById('entity-list');
+        if (data.entities && data.entities.length > 0) {
+          entityPanel.style.display = 'flex';
+          entityList.innerHTML = '';
+          data.entities.forEach(e => {
+            const li = document.createElement('li');
+            li.className = 'entity-item';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'entity-name';
+            nameSpan.textContent = `${e.name} (${e.mentions}×)`;
+            nameSpan.title = `${e.name} (${e.mentions} mentions, last seen: ${e.last_seen || 'unknown'})`;
+
+            const badge = document.createElement('span');
+            const badgeClass = ['person', 'project', 'location', 'organization', 'topic'].includes(e.type)
+              ? `badge-${e.type}`
+              : 'badge-other';
+            badge.className = `entity-badge ${badgeClass}`;
+            badge.textContent = e.type || 'other';
+
+            li.appendChild(nameSpan);
+            li.appendChild(badge);
+            entityList.appendChild(li);
+          });
+        } else {
+          entityPanel.style.display = 'none';
+        }
+
+        // Populate Insights panel
+        const insPanel = document.getElementById('insights-panel');
+        const insBody = document.getElementById('insights-body');
+        const ins = data.insights || {};
+        if (ins.top_this_month || ins.spiking || ins.sessions) {
+          insPanel.style.display = 'flex';
+          let html = '';
+
+          if (ins.top_this_month && ins.top_this_month.length) {
+            html += '<div class="ins-section-title">&#x25B2; Top This Month</div>';
+            ins.top_this_month.forEach(r => {
+              html += `<div class="ins-row">
+                <span class="ins-name" title="${r.name}">${r.name}</span>
+                <span class="ins-meta">${r.month}× this mo &nbsp;·&nbsp; ${r.total}× total</span>
+              </div>`;
+            });
+          }
+
+          if (ins.new_this_week && ins.new_this_week.length) {
+            html += '<div class="ins-section-title">&#x2728; New This Week</div>';
+            ins.new_this_week.forEach(r => {
+              html += `<div class="ins-row">
+                <span class="ins-name" title="${r.name}">${r.name}</span>
+                <span class="ins-meta">${r.recent} mentions</span>
+              </div>`;
+            });
+          }
+
+          if (ins.trending_up && ins.trending_up.length) {
+            html += '<div class="ins-section-title">&#x26A1; Trending Up (prior &gt; 0)</div>';
+            ins.trending_up.forEach(r => {
+              html += `<div class="ins-row">
+                <span class="ins-name" title="${r.name}">${r.name}</span>
+                <span class="ins-meta"><span class="ins-spike">${r.ratio}x</span> &nbsp;${r.recent} vs ${r.prior}</span>
+              </div>`;
+            });
+          }
+
+          if (ins.sessions && ins.sessions.length) {
+            html += '<div class="ins-section-title">&#x29D7; Recent Sessions</div>';
+            ins.sessions.forEach(s => {
+              html += `<div class="ins-session-time">${s.start}</div>
+                <div class="ins-session-tags">${s.entities.join(', ')}</div>`;
+            });
+          }
+
+          insBody.innerHTML = html;
+        }
+
+        // Map types to node-specific attributes (sizes, shape, color properties)
+        const formattedNodes = data.nodes.map(node => {
+          let nodeAttr = {
+            id: node.id,
+            label: node.label,
+            type: node.type,
+            shape: 'dot',
+            font: { color: '#f8fafc', face: 'Inter', size: 12 },
+            shadow: true
+          };
+
+          // Scale and color based on clustering hierarchy type
+          if (node.type === 'topic') {
+            nodeAttr.size = 24;
+            nodeAttr.color = colors.topic;
+            nodeAttr.font.size = 14;
+            nodeAttr.font.weight = 'bold';
+          } else if (node.type === 'domain') {
+            nodeAttr.size = 18;
+            nodeAttr.color = colors.domain;
+          } else {
+            nodeAttr.size = 10;
+            nodeAttr.color = colors.page;
+            nodeAttr.url = node.url;
+            // Shorten long titles in graph view to avoid visual clutter
+            if (nodeAttr.label && nodeAttr.label.length > 30) {
+              nodeAttr.label = nodeAttr.label.substring(0, 27) + '...';
+            }
+            nodeAttr.fullLabel = node.label; // Keep full label for the info panel
+          }
+
+          return nodeAttr;
+        });
+
+        // Initialize dataset objects
+        const visNodes = new vis.DataSet(formattedNodes);
+        const visEdges = new vis.DataSet(data.edges);
+
+        const container = document.getElementById('network');
+        const networkData = {
+          nodes: visNodes,
+          edges: visEdges
+        };
+
+        // Graph customization options
+        const options = {
+          nodes: {
+            borderWidth: 2
+          },
+          edges: {
+            color: { color: 'rgba(255, 255, 255, 0.15)', highlight: 'rgba(56, 189, 248, 0.5)' },
+            width: 1,
+            hoverWidth: 1.5,
+            selectionWidth: 2
+          },
+          interaction: {
+            hover: true,
+            tooltipDelay: 200,
+            zoomView: true,
+            dragView: true
+          },
+          layout: {
+            improvedLayout: false
+          },
+          physics: {
+            solver: 'forceAtlas2Based',
+            forceAtlas2Based: {
+              gravitationalConstant: -100,
+              centralGravity: 0.015,
+              springConstant: 0.08,
+              springLength: 120,
+              damping: 0.4,
+              avoidOverlap: 0.5
+            }
+          }
+        };
+
+        const network = new vis.Network(container, networkData, options);
+
+        // Click handlers to show detailed info and redirect link clicks
+        network.on("selectNode", function (params) {
+          const nodeId = params.nodes[0];
+          const node = visNodes.get(nodeId);
+          if (node) {
+            const panel = document.getElementById('info-panel');
+            const typeEl = document.getElementById('info-type');
+            const titleEl = document.getElementById('info-title');
+            const detailEl = document.getElementById('info-detail');
+            const linkEl = document.getElementById('info-link');
+
+            panel.style.display = 'block';
+            typeEl.textContent = node.type + ' Details';
+            titleEl.textContent = node.fullLabel || node.label;
+
+            if (node.type === 'page') {
+              detailEl.textContent = node.url;
+              linkEl.href = node.url;
+              linkEl.style.display = 'inline-block';
+            } else if (node.type === 'domain') {
+              detailEl.textContent = 'Hostname domain node. All related page paths cluster here.';
+              linkEl.style.display = 'none';
+            } else {
+              detailEl.textContent = 'Topic category node. Extracted matching keyword from matching visited titles.';
+              linkEl.style.display = 'none';
+            }
+          }
+        });
+
+        // Clear panel when nodes are deselected
+        network.on("deselectNode", function () {
+          document.getElementById('info-panel').style.display = 'none';
+        });
+
+        // Double-click/Click directly on page node triggers new tab redirect
+        network.on("doubleClick", function (params) {
+          if (params.nodes.length > 0) {
+            const nodeId = params.nodes[0];
+            const node = visNodes.get(nodeId);
+            if (node && node.type === 'page' && node.url) {
+              window.open(node.url, '_blank');
+            }
+          }
+        });
+
+        // Search filter matching
+        const searchInput = document.getElementById('search-input');
+        searchInput.addEventListener('input', function (e) {
+          const query = e.target.value.toLowerCase().trim();
+          if (!query) {
+            const updates = visNodes.get().map(node => ({
+              id: node.id,
+              color: colors[node.type],
+              font: { color: '#f8fafc' }
+            }));
+            visNodes.update(updates);
+            return;
+          }
+
+          const updates = visNodes.get().map(node => {
+            const labelMatch = node.label && node.label.toLowerCase().includes(query);
+            const fullMatch = node.fullLabel && node.fullLabel.toLowerCase().includes(query);
+            const urlMatch = node.url && node.url.toLowerCase().includes(query);
+            const isMatch = labelMatch || fullMatch || urlMatch;
+
+            if (isMatch) {
+              return {
+                id: node.id,
+                color: colors[node.type],
+                font: { color: '#f8fafc' }
+              };
+            } else {
+              return {
+                id: node.id,
+                color: {
+                  background: 'rgba(30, 41, 59, 0.05)',
+                  border: 'rgba(30, 41, 59, 0.05)'
+                },
+                font: { color: 'rgba(255, 255, 255, 0.05)' }
+              };
+            }
+          });
+          visNodes.update(updates);
+        });
+      })
+      .catch(error => {
+        console.error('Error loading graph JSON:', error);
+        // Show fallback notice if local file security blocking is detected
+        if (window.location.protocol === 'file:') {
+          document.getElementById('error-overlay').style.display = 'flex';
+        }
+      });
+
+    // --- QnA panel ---
+
+    // Clicking a suggestion chip fills the input but does not auto-submit,
+    // so the user can edit before sending.
+    document.querySelectorAll('.qa-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.getElementById('qa-input').value = chip.textContent;
+        document.getElementById('qa-input').focus();
+      });
+    });
+
+    function setQaState(state, text) {
+      const el = document.getElementById('qa-answer');
+      el.className = state === 'loading' ? 'qa-loading'
+        : state === 'error' ? 'qa-error'
+          : '';
+      el.textContent = text;
+      el.style.display = text ? 'block' : 'none';
+      document.getElementById('qa-submit').disabled = (state === 'loading');
+    }
+
+    async function submitQuestion() {
+      const question = document.getElementById('qa-input').value.trim();
+      if (!question) return;
+
+      setQaState('loading', 'Thinking…');
+
+      try {
+        const resp = await fetch('/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question }),
+        });
+
+        if (!resp.ok) {
+          // Server returned a 4xx/5xx — surface the detail message from FastAPI
+          const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+          setQaState('error', `Error: ${err.detail || resp.statusText}`);
+          return;
+        }
+
+        const data = await resp.json();
+        setQaState('ok', data.answer);
+
+      } catch (e) {
+        // Network-level failure — most likely the server isn't running
+        setQaState('error',
+          'Could not reach the server. Run:\n  python serve.py\nthen reload this page.');
+      }
+    }
+
+    document.getElementById('qa-submit').addEventListener('click', submitQuestion);
+    document.getElementById('qa-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') submitQuestion();
+    });
+  </script>
+</body>
+
+</html>
