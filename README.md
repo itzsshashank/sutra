@@ -1,17 +1,19 @@
-# Sutra — your browser history as a knowledge graph
+# Sutra: your browser history as a knowledge graph
 
-> **⚠️ Privacy notice — read before running `--extract-entities`.**
+> **Privacy notice - read before running `--extract-entities`.**
 > When using Gemini or OpenAI, entity extraction sends page titles and URLs from your browsing
 > history to that cloud API. This data leaves
 > your machine and is processed by a third-party cloud service.  
 > Please review [Google's Generative AI data usage policy](https://policies.google.com/terms/generative-ai/use-policy)
-> before enabling it. Full page content is **never** sent — only titles and URLs.
+> before enabling it. Full page content is **never** sent, only titles and URLs.
+> Prefer to keep everything local? Use the Ollama backend instead, see
+> "Entity extraction" below.
 
 ---
 
 ## What is this?
 
-Your browser history is a surprisingly honest record of what you actually think about — not what you planned to think about. Sutra ingests that history, makes it searchable, extracts named entities (people, projects, products, topics) using an LLM, and surfaces patterns: what are you researching this month, what topics suddenly spiked this week, which pages cluster together?
+Your browser history is a surprisingly honest record of what you actually think about, not what you planned to think about. Sutra ingests that history, makes it searchable, extracts named entities (people, projects, products, topics) using an LLM, and surfaces patterns: what are you researching this month, what topics suddenly spiked this week, which pages cluster together?
 
 It runs entirely on your machine. The only optional cloud call is entity extraction, and the notice above tells you exactly what is sent.
 
@@ -28,7 +30,7 @@ It runs entirely on your machine. The only optional cloud call is entity extract
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/sutra.git
+git clone https://github.com/itzsshashank/sutra.git
 cd sutra
 
 # 2. Create and activate a virtual environment
@@ -42,7 +44,9 @@ source .venv/bin/activate
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Add your API key (only needed for --extract-entities)
+# 4. Add your API key (only needed if using Gemini or OpenAI for entity extraction)
+# Skip this step entirely if you plan to use the local Ollama backend instead
+# see the "Entity extraction" section below for setup.
 cp .env.example .env
 # Open .env and paste your Gemini API key after GEMINI_API_KEY=
 # Get a free key at https://aistudio.google.com/apikey
@@ -84,7 +88,7 @@ Prints the 100 most recent visits as a formatted table.
 python read_history.py --extract-entities   # or -x
 ```
 
-Sends page titles and URLs in batches to the configured LLM backend (Gemini by default, then OpenAI, then local Ollama) and stores extracted entities in the database. Only unprocessed pages are sent on subsequent runs.
+Requires one of: a Gemini API key, an OpenAI API key, or a locally running Ollama instance (no key needed). Sends page titles and URLs in batches to the configured LLM backend (Gemini by default, then OpenAI, then local Ollama) and stores extracted entities in the database. Only unprocessed pages are sent on subsequent runs.
 
 Run `python benchmark_llm.py` to compare model size and GPU/CPU speed on your own hardware before choosing a local model.
 
@@ -96,10 +100,10 @@ python read_history.py --insights   # or -i
 
 Prints four pre-computed summaries to the terminal:
 
-1. **Top this month vs all-time** — which entities you're reading about right now vs your historical baseline.
-2. **New this week** — entities with ≥ 3 mentions in the last 7 days but zero in the preceding week (genuinely new interest).
-3. **Trending up** — entities whose mention count is ≥ 3× higher this week vs last week.
-4. **Recent sessions** — visit clusters separated by a 30-minute gap, showing which entities co-occurred in each focused browsing burst.
+1. **Top this month vs all-time**: which entities you're reading about right now vs your historical baseline.
+2. **New this week**: entities with ≥ 3 mentions in the last 7 days but zero in the preceding week (genuinely new interest).
+3. **Trending up**: entities whose mention count is ≥ 3× higher this week vs last week.
+4. **Recent sessions**: visit clusters separated by a 30-minute gap, showing which entities co-occurred in each focused browsing burst.
 
 ### Terminal relationship graph
 
@@ -115,7 +119,7 @@ Prints up to 15 topic/domain clusters as an ASCII tree; it is separate from the 
 python read_history.py --export-graph   # or -e
 ```
 
-Writes a `graph.json` file containing nodes, edges, entities, and insights — the data file consumed by the visual dashboard.
+Writes a `graph.json` file containing nodes, edges, entities, and insights, the data file consumed by the visual dashboard.
 
 ### Visual graph dashboard + Ask your history
 
@@ -125,9 +129,9 @@ python serve.py
 
 Then open [http://localhost:8000/graph.html](http://localhost:8000/graph.html) in your browser.
 
-Run `--export-graph` first to generate `graph.json`. `serve.py` replaces `python -m http.server 8000` — it serves the static files **and** handles the `POST /ask` endpoint for the QnA panel. The plain file server does not support POST and will return a "501 Unsupported method" error if you use it instead.
+Run `--export-graph` first to generate `graph.json`. `serve.py` replaces `python -m http.server 8000`, it serves the static files **and** handles the `POST /ask` endpoint for the QnA panel. The plain file server does not support POST and will return a "501 Unsupported method" error if you use it instead.
 
-> **Note on load time:** The interactive graph is rendered entirely in the browser using a force-directed physics simulation. On a large dataset (thousands of nodes), it can take a few seconds for the nodes and edges to settle into position after the page loads. This is normal — the simulation runs until the graph stabilises.
+> **Note on load time:** The interactive graph is rendered entirely in the browser using a force-directed physics simulation. On a large dataset (thousands of nodes), it can take a few seconds for the nodes and edges to settle into position after the page loads. This is normal, the simulation runs until the graph stabilises.
 
 ### Entity deduplication
 
@@ -143,13 +147,19 @@ python merge_entities.py --use-embeddings
 python merge_entities.py --use-embeddings --commit
 ```
 
-Finds near-duplicate entity names (e.g. "deccan ai" / "deccanai") using string similarity and merges them. Read the dry-run output carefully before `--commit` — merges are not reversible without a database backup.
+Finds near-duplicate entity names (e.g. spelling variants, missing spaces, or truncated suffixes ("open ai" / "openai")) using string similarity and merges them. Read the dry-run output carefully before `--commit`, merges are not reversible without a database backup.
 
 ---
 
 ## Self-references (`_SELF_NAMES` in `read_history.py`)
 
-The entity extractor flags pages about *you* (the owner) as `is_self = 1` so they're excluded from insights and graph clustering. The default set contains placeholder names; replace them with your own:
+Because you appear on your own resume, LinkedIn, or portfolio pages, the
+entity extractor would otherwise treat your own name as just another entity
+you're "interested in." `_SELF_NAMES` flags those so they're excluded from
+insights and graph clustering instead of cluttering them.
+
+The default set contains placeholders, replace them with your own name and
+any handles/usernames you use, before running `--extract-entities`:
 
 ```python
 # read_history.py, inside extract_entities_from_db()
