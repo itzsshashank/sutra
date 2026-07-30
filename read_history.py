@@ -76,9 +76,6 @@ def get_history_paths():
                             })
         except Exception as e:
             print(f"Warning: Could not list directory {base}: {e}", file=sys.stderr)
-            
-    # TEMPORARY OVERRIDE: Restrict ingestion to Brave's main profile (Default)
-    paths = [p for p in paths if p["browser"] == "Brave" and p["profile"] == "Default"]
     return paths
 
 def chrome_time_to_local_str(chrome_time):
@@ -1330,7 +1327,7 @@ def main():
             
         # Fall back to matching entries via SQLite FTS5 full-text search.
         query = " ".join(sys.argv[1:])
-        db_file = "Sutra_history.db"
+        db_file = "sutra_history.db"
         if not os.path.exists(db_file):
             safe_print(f"Error: Local database {db_file} does not exist. Run sync first.")
             return
@@ -1409,7 +1406,7 @@ def main():
     safe_print("=" * 80 + "\n")
 
     # Sync fetched records to our local SQLite database.
-    db_file = "Sutra_history.db"
+    db_file = "sutra_history.db"
     inserted = store_in_local_db(profile_summaries, db_file)
     safe_print(f"SQLite Sync: {inserted} new entries stored in {db_file}.")
     safe_print("=" * 80 + "\n")
